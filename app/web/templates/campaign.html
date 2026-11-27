@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import lead_table, badge %}
+{% block title %}{{ c.name }} · Outreach{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="crumb" href="/campaigns">Campaigns</a>
+    <h1>{{ c.name }}</h1>
+    <p class="sub">Created {{ c.created_at|local }}. {% if c.status == 'active' %}Active: the bot works through its queue.{% elif c.status == 'paused' %}Paused: no new invites or follow-ups; replies are still tracked.{% else %}Archived.{% endif %}</p>
+  </div>
+  <div class="head-actions">
+    {% if c.status != 'active' %}<form method="post" action="/campaigns/{{ c._id }}/status"><input type="hidden" name="value" value="active"><button class="primary">Resume campaign</button></form>{% endif %}
+    {% if c.status == 'active' %}<form method="post" action="/campaigns/{{ c._id }}/status"><input type="hidden" name="value" value="paused"><button>Pause campaign</button></form>{% endif %}
+    {% if c.status != 'archived' %}<form method="post" action="/campaigns/{{ c._id }}/status"><input type="hidden" name="value" value="archived"><button class="ghost">Archive</button></form>{% endif %}
+  </div>
+</div>
+
+{% if last_import %}
+<div class="banner ok">
+  Imported <b>{{ last_import.imported }}</b> of {{ last_import.rows }} rows.
+  {% if last_import.already_in_system %}{{ last_import.already_in_system }} were already in another campaign. {% endif %}
+  {% if last_import.missing_url %}{{ last_import.missing_url }} had no LinkedIn URL. {% endif %}
+  {% if last_import.invalid_url %}{{ last_import.invalid_url }} had a non-profile link (Sales Navigator or Recruiter URLs can't be used). {% endif %}
+  {% if last_import.dupe_in_file %}{{ last_import.dupe_in_file }} were duplicates within the file. {% endif %}
+  <span class="sub">Columns used: {% for k, v in last_import.mapping.items() %}{{ k.replace('_', ' ') }} = “{{ v }}”{% if not loop.last %}, {% endif %}{% endfor %}.</span>
+</div>
+{% endif %}
+
+<ol class="track small-track">
+  {% for key, label, n in [('queued','Queued',funnel.queued),('invited','Invited',funnel.invited),('accepted','Accepted',funnel.accepted),('messaged','Followed up',funnel.messaged),('replied','Replied',funnel.replied)] %}
+  <li class="stage stage-{{ key }}"><a href="?status={{ key }}"><span class="node" aria-hidden="true"></span><span class="n">{{ n }}</span><span class="l">{{ label }}</span></a></li>
+  {% endfor %}
+</ol>
+
+<details class="panel" {% if not c.note_template and not c.message_template %}open{% endif %}>
+  <summary><h2>Messages</h2><span class="sub">Edits apply to everyone not yet contacted.</span></summary>
+  {% if unknown %}<div class="banner warn">Unknown placeholder{{ 's' if unknown|length > 1 }}: {% for u in unknown %}<code>{{ '{' ~ u ~ '}' }}</code> {% endfor %}. These render as blank.</div>{% endif %}
+  {% if too_long %}<div class="banner warn">{{ too_long }} queued lead{{ 's' if too_long > 1 }} get a note over {{ NOTE_LIMIT }} characters, so it will be trimmed at a word.</div>{% endif %}
+  <form class="form" method="post" action="/campaigns/{{ c._id }}">
+    <label class="field"><span>Campaign name</span><input name="name" value="{{ c.name }}" required></label>
+    <div class="two">
+      <label class="field"><span>Connection note</span><textarea name="note_template" rows="5">{{ c.note_template }}</textarea></label>
+      <div class="preview"><span class="sub">For {{ sample.full_name or 'the first lead' }}: {{ note_len }} characters</span><p>{{ note_preview or '—' }}</p></div>
+    </div>
+    <div class="two">
+      <label class="field"><span>Follow-up message</span><textarea name="message_template" rows="7">{{ c.message_template }}</textarea></label>
+      <div class="preview"><span class="sub">For {{ sample.full_name or 'the first lead' }}</span><p class="pre">{{ message_preview or '—' }}</p></div>
+    </div>
+    <div class="actions"><button class="primary">Save messages</button></div>
+  </form>
+</details>
+
+<section class="panel">
+  <header class="panel-head">
+    <h2>People</h2>
+    <form class="inline-upload" method="post" action="/campaigns/{{ c._id }}/import" enctype="multipart/form-data">
+      <label class="button small ghost">Add more from CSV<input type="file" name="file" accept=".csv,text/csv" onchange="this.form.submit()" hidden></label>
+    </form>
+  </header>
+  <nav class="tabs" aria-label="Filter by status">
+    <a href="/campaigns/{{ c._id }}" {% if not status %}aria-current="page"{% endif %}>All <span>{{ counts.values()|sum }}</span></a>
+    {% for st in S.ALL %}{% if counts[st] %}
+      <a href="?status={{ st }}" {% if status == st %}aria-current="page"{% endif %}>{{ STATUS_LABELS[st] }} <span>{{ counts[st] }}</span></a>
+    {% endif %}{% endfor %}
+  </nav>
+  {{ lead_table(leads) }}
+</section>
+{% endblock %}

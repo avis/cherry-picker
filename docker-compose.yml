@@ -1,0 +1,33 @@
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8000:8000"     # reach it through an SSH tunnel (see README)
+    volumes:
+      - app-data:/data           # screenshots shared with the worker
+
+  worker:
+    build: .
+    command: /app/worker/start.sh
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:6080:6080"     # live browser view (noVNC)
+    volumes:
+      - app-data:/data           # LinkedIn browser profile (your login) + screenshots
+    shm_size: "1gb"              # Chromium needs more than Docker's default 64 MB
+
+  # Local MongoDB for trying things out without Atlas:
+  #   docker compose --profile local-mongo up -d   and set MONGO_URL=mongodb://mongo:27017 in .env
+  mongo:
+    image: mongo:7
+    profiles: ["local-mongo"]
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  app-data:
+  mongo-data:

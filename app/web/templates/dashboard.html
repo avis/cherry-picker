@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "_macros.html" import event_row, badge %}
+{% block content %}
+<section class="botstrip bot-{{ bot.status }}" aria-label="Bot status">
+  <div class="botstate">
+    <div class="state-line"><span class="dot" aria-hidden="true"></span><h1>{{ bot.label }}</h1></div>
+    <p class="now" id="botaction">
+      {%- if bot.status == 'paused' %}{{ bot.pause_reason }}
+      {%- elif bot.status == 'offline' %}No heartbeat from the worker since {{ bot.heartbeat }}. Check it with <code>docker compose logs worker</code>.
+      {%- else %}{{ bot.action or 'Starting up' }}{% endif -%}
+    </p>
+    <p class="meta">Inbox checked {{ bot.last_reply_check }}. Connections checked {{ bot.last_accept_check }}. Heartbeat {{ bot.heartbeat }}.</p>
+    {% if bot.last_error %}<p class="err-text">Last error: {{ bot.last_error }}</p>{% endif %}
+    {% if bot.invites_blocked %}
+      <form class="inline-note" method="post" action="/bot/clear-invite-block">
+        Invites are on hold for 24 hours: {{ bot.invites_blocked_reason }}. <button class="link">Lift the hold</button>
+      </form>
+    {% endif %}
+  </div>
+  <div class="botactions">
+    {% if bot.status == 'paused' %}
+      <form method="post" action="/bot/resume"><button class="primary">Resume</button></form>
+    {% else %}
+      <form method="post" action="/bot/pause"><button>Pause</button></form>
+    {% endif %}
+    <form method="post" action="/bot/check-replies"><button>Check replies now</button></form>
+    <a class="button" href="{{ Config.LIVE_BROWSER_URL }}" target="_blank" rel="noopener">Open live browser</a>
+  </div>
+</section>
+
+{% if bot.dry_run %}
+<div class="banner dry">Dry run is on. The bot opens profiles and types messages but never clicks Connect or Send. Turn it off in <a href="/settings">Settings</a> once a few dry runs look right.</div>
+{% endif %}
+
+<div class="grid-main">
+  <section class="panel needs" aria-labelledby="needs-h">
+    <header class="panel-head"><h2 id="needs-h">Needs you</h2><span class="count">{{ funnel.replied }}</span></header>
+    {% for l in replies %}
+      <a class="reply" href="/leads/{{ l._id }}">
+        <span class="who"><b>{{ l.display_name or l.full_name }}</b> <span class="sub">{{ l.title }}{% if l.company %}, {{ l.company }}{% endif %}</span></span>
+        <q>{{ l.reply_snippet }}</q>
+        <time title="{{ l.replied_at|local }}">{{ l.replied_at|ago }}</time>
+      </a>
+    {% else %}
+      <p class="empty">No replies yet. When someone writes back they appear here, and everyone on the notification list gets an email.</p>
+    {% endfor %}
+    {% if funnel.replied > replies|length %}<a class="more" href="/leads?status=replied">See all {{ funnel.replied }} replies</a>{% endif %}
+  </section>
+
+  <section class="panel today" aria-labelledby="today-h">
+    <header class="panel-head"><h2 id="today-h">Today's limits</h2></header>
+    {% set meters = [
+      ('Invites today', usage.invites_today, settings.daily_invite_cap),
+      ('Invites, last 7 days', usage.invites_week, settings.weekly_invite_cap),
+      ('Follow-ups today', usage.messages_today, settings.daily_message_cap)] %}
+    {% for label, used, cap in meters %}
+      <div class="meter">
+        <div class="meter-row"><span>{{ label }}</span><span class="num">{{ used }} <span class="sub">of {{ cap }}</span></span></div>
+        <div class="bar"><span style="width: {{ [100, (used / cap * 100) if cap else 100]|min }}%"></span></div>
+      </div>
+    {% endfor %}
+    <p class="meta">Working hours {{ settings.work_start_hour }}:00 to {{ settings.work_end_hour }}:00, {{ settings.timezone.split('/')[-1].replace('_', ' ') }} time.
+      {% if matured[1] is not none %}Acceptance on invites older than a week: <b>{{ matured[1]|pct }}</b> of {{ matured[0] }}. The bot pauses below {{ settings.min_acceptance_rate|pct }}.{% endif %}</p>
+  </section>
+</div>
+
+<section class="panel" aria-labelledby="pipe-h">
+  <header class="panel-head"><h2 id="pipe-h">Pipeline</h2><span class="sub">{{ funnel.total }} people across all campaigns</span></header>
+  {% set stages = [
+    ('queued', 'Queued', funnel.queued, none),
+    ('invited', 'Invited', funnel.invited, none),
+    ('accepted', 'Accepted', funnel.accepted, funnel.accept_rate),
+    ('messaged', 'Followed up', funnel.messaged, none),
+    ('replied', 'Replied', funnel.replied, funnel.reply_rate)] %}
+  <ol class="track">
+    {% for key, label, n, rate in stages %}
+      <li class="stage stage-{{ key }}">
+        <a href="/leads?status={{ key }}">
+          <span class="node" aria-hidden="true"></span>
+          <span class="n">{{ n }}</span>
+          <span class="l">{{ label }}</span>
+          {% if rate is not none %}<span class="rate">{{ rate|pct }} {{ 'of invited' if key == 'accepted' else 'of accepted' }}</span>{% endif %}
+        </a>
+      </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<div class="grid-even">
+  <section class="panel" aria-labelledby="camp-h">
+    <header class="panel-head"><h2 id="camp-h">Campaigns</h2><a class="button small" href="/campaigns/new">New campaign</a></header>
+    {% if campaigns %}
+    <table class="compact">
+      <thead><tr><th>Name</th><th class="num">Queued</th><th class="num">Invited</th><th class="num">Accepted</th><th class="num">Replied</th></tr></thead>
+      <tbody>
+      {% for c in campaigns %}
+        <tr>
+          <td><a href="/campaigns/{{ c._id }}">{{ c.name }}</a>{% if c.status != 'active' %} <span class="badge st-skipped">{{ c.status|capitalize }}</span>{% endif %}</td>
+          <td class="num">{{ c.funnel.queued }}</td><td class="num">{{ c.funnel.invited }}</td>
+          <td class="num">{{ c.funnel.accepted }}</td><td class="num replied-num">{{ c.funnel.replied }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p class="empty">Export a search from Juicebox as CSV, then <a href="/campaigns/new">create a campaign</a> from it.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel" aria-labelledby="act-h">
+    <header class="panel-head"><h2 id="act-h">Activity</h2></header>
+    {% if events %}<ul class="events">{% for e in events %}{{ event_row(e) }}{% endfor %}</ul>
+    {% else %}<p class="empty">Nothing has happened yet.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

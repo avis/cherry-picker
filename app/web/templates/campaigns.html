@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Campaigns · Outreach{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Campaigns</h1><a class="button primary" href="/campaigns/new">New campaign</a></div>
+<section class="panel">
+{% if campaigns %}
+  <table class="compact">
+    <thead><tr><th>Name</th><th>Status</th><th class="num">People</th><th class="num">Queued</th><th class="num">Invited</th><th class="num">Accepted</th><th class="num">Replied</th><th class="num">Accept rate</th><th class="num">Reply rate</th></tr></thead>
+    <tbody>
+    {% for c in campaigns %}
+      <tr>
+        <td><a href="/campaigns/{{ c._id }}">{{ c.name }}</a><span class="sub block">{{ c.created_at|local('%b %-d, %Y') }}</span></td>
+        <td>{{ c.status|capitalize }}</td>
+        <td class="num">{{ c.funnel.total }}</td><td class="num">{{ c.funnel.queued }}</td><td class="num">{{ c.funnel.invited }}</td>
+        <td class="num">{{ c.funnel.accepted }}</td><td class="num replied-num">{{ c.funnel.replied }}</td>
+        <td class="num">{{ c.funnel.accept_rate|pct }}</td><td class="num">{{ c.funnel.reply_rate|pct }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="empty">No campaigns yet. Export a Juicebox search as CSV and <a href="/campaigns/new">create the first one</a>.</p>
+{% endif %}
+</section>
+{% endblock %}

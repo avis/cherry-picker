@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import lead_table %}
+{% block title %}{{ 'Replies' if status == 'replied' else 'Leads' }} · Outreach{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ 'Replies' if status == 'replied' else 'Leads' }}</h1>
+  <form class="search" method="get" action="/leads" role="search">
+    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    <input type="search" name="q" value="{{ q }}" placeholder="Search name, company or title" aria-label="Search leads">
+  </form>
+</div>
+<section class="panel">
+  <nav class="tabs" aria-label="Filter by status">
+    <a href="/leads{% if q %}?q={{ q|urlencode }}{% endif %}" {% if not status %}aria-current="page"{% endif %}>All <span>{{ counts.values()|sum }}</span></a>
+    {% for st in S.ALL %}{% if counts[st] or st == status %}
+      <a href="?status={{ st }}{% if q %}&q={{ q|urlencode }}{% endif %}" {% if status == st %}aria-current="page"{% endif %}>{{ STATUS_LABELS[st] }} <span>{{ counts[st] }}</span></a>
+    {% endif %}{% endfor %}
+  </nav>
+  {{ lead_table(leads, names, show_campaign=True) }}
+  {% if leads|length == 500 %}<p class="sub">Showing the 500 most recent. Narrow it with search or a status.</p>{% endif %}
+</section>
+{% endblock %}

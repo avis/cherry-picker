@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Settings · Outreach{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Settings</h1></div>
+{% if saved %}<div class="banner ok">Settings saved. The bot picks them up on its next step.</div>{% endif %}
+<form class="form settings" method="post" action="/settings">
+
+  <section class="panel {{ 'dry-panel' if settings.dry_run else 'live-panel' }}">
+    <label class="toggle">
+      <input type="checkbox" name="dry_run" {% if settings.dry_run %}checked{% endif %}>
+      <span><b>Dry run</b><br><span class="sub">The bot opens each profile, finds the Connect button and types the follow-up, but never clicks Connect or Send. Turn it off to start sending. Watch the first few live invites in the live browser.</span></span>
+    </label>
+  </section>
+
+  <section class="panel">
+    <h2>Pace</h2>
+    <p class="sub">LinkedIn doesn't publish its limits. Sudden volume, low acceptance and "I don't know this person" clicks are the usual reasons accounts get restricted. Start low and raise slowly.</p>
+    <div class="fields3">
+      <label class="field"><span>Invites per day</span><input type="number" min="0" max="40" name="daily_invite_cap" value="{{ settings.daily_invite_cap }}"></label>
+      <label class="field"><span>Invites per 7 days</span><input type="number" min="0" max="200" name="weekly_invite_cap" value="{{ settings.weekly_invite_cap }}"></label>
+      <label class="field"><span>Follow-ups per day</span><input type="number" min="0" max="80" name="daily_message_cap" value="{{ settings.daily_message_cap }}"></label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Working hours</h2>
+    <p class="sub">Invites and follow-ups only go out in this window, spread across the day.</p>
+    <div class="fields3">
+      <label class="field"><span>Time zone</span><input name="timezone" value="{{ settings.timezone }}" placeholder="America/Los_Angeles"></label>
+      <label class="field"><span>Start hour</span><input type="number" min="0" max="23" name="work_start_hour" value="{{ settings.work_start_hour }}"></label>
+      <label class="field"><span>End hour</span><input type="number" min="1" max="24" name="work_end_hour" value="{{ settings.work_end_hour }}"></label>
+    </div>
+    <fieldset class="days"><legend>Days</legend>
+      {% for d, name in [(0,'Mon'),(1,'Tue'),(2,'Wed'),(3,'Thu'),(4,'Fri'),(5,'Sat'),(6,'Sun')] %}
+        <label><input type="checkbox" name="work_days" value="{{ d }}" {% if d in settings.work_days %}checked{% endif %}> {{ name }}</label>
+      {% endfor %}
+    </fieldset>
+  </section>
+
+  <section class="panel">
+    <h2>Timing</h2>
+    <div class="fields3">
+      <label class="field"><span>Follow-up delay, minimum hours</span><input type="number" min="0" name="followup_delay_min_hours" value="{{ settings.followup_delay_min_hours }}"></label>
+      <label class="field"><span>Follow-up delay, maximum hours</span><input type="number" min="0" name="followup_delay_max_hours" value="{{ settings.followup_delay_max_hours }}"></label>
+      <label class="field"><span>Give up on an invite after (days)</span><input type="number" min="1" name="invite_expire_days" value="{{ settings.invite_expire_days }}"></label>
+      <label class="field"><span>Check inbox every (minutes)</span><input type="number" min="10" name="reply_check_minutes" value="{{ settings.reply_check_minutes }}"></label>
+      <label class="field"><span>Inbox checks from hour</span><input type="number" min="0" max="23" name="watch_start_hour" value="{{ settings.watch_start_hour }}"></label>
+      <label class="field"><span>Inbox checks until hour</span><input type="number" min="1" max="24" name="watch_end_hour" value="{{ settings.watch_end_hour }}"></label>
+      <label class="field"><span>Check new connections every (minutes)</span><input type="number" min="30" name="accept_check_minutes" value="{{ settings.accept_check_minutes }}"></label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Safety stop</h2>
+    <p class="sub">The bot pauses itself and emails you if acceptance drops below this, counted on invites more than a week old.</p>
+    <div class="fields3">
+      <label class="field"><span>Minimum acceptance rate (%)</span><input type="number" min="0" max="100" name="min_acceptance_rate" value="{{ (settings.min_acceptance_rate * 100)|round|int }}"></label>
+      <label class="field"><span>Only after this many invites</span><input type="number" min="5" name="acceptance_rate_min_sample" value="{{ settings.acceptance_rate_min_sample }}"></label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Notifications</h2>
+    <label class="field"><span>Email these people</span><input name="notify_emails" value="{{ settings.notify_emails }}" placeholder="avi@company.com, recruiting@company.com">
+      <small>For every reply, and whenever the bot pauses itself. Sent through the SMTP server in <code>.env</code>{% if not Config.SMTP_HOST %}, which isn't set yet, so nothing goes out{% endif %}.</small></label>
+    <label class="toggle"><input type="checkbox" name="notify_on_accept" {% if settings.notify_on_accept %}checked{% endif %}><span>Also email when someone accepts</span></label>
+  </section>
+
+  <div class="actions sticky"><button class="primary">Save settings</button></div>
+</form>
+{% endblock %}

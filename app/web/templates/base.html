@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Outreach{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{% set path = request.url.path %}{% set qs = request.query_params.get('status', '') %}
+<header class="top">
+  <a class="brand" href="/">Outreach</a>
+  <nav aria-label="Main">
+    <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>Overview</a>
+    <a href="/leads?status=replied" {% if path == '/leads' and qs == 'replied' %}aria-current="page"{% endif %}>Replies</a>
+    <a href="/campaigns" {% if path.startswith('/campaigns') %}aria-current="page"{% endif %}>Campaigns</a>
+    <a href="/leads" {% if path.startswith('/leads') and qs != 'replied' %}aria-current="page"{% endif %}>Leads</a>
+    <a href="/settings" {% if path == '/settings' %}aria-current="page"{% endif %}>Settings</a>
+  </nav>
+  <a class="botchip bot-{{ bot.status }}" id="botchip" href="/" title="{{ bot.action }}">
+    <span class="dot" aria-hidden="true"></span><span id="botlabel">{{ bot.label }}</span>
+    {% if bot.dry_run %}<span class="tag-dry">Dry run</span>{% endif %}
+  </a>
+</header>
+{% if auth_open %}<div class="wrap"><div class="banner warn">The dashboard has no password. Set <code>ADMIN_PASSWORD</code> in <code>.env</code> before anyone else can reach it.</div></div>{% endif %}
+<main class="wrap">
+{% block content %}{% endblock %}
+</main>
+<script>
+(function () {
+  const chip = document.getElementById('botchip'), label = document.getElementById('botlabel');
+  const action = document.getElementById('botaction');
+  async function poll() {
+    try {
+      const r = await fetch('/api/status', {cache: 'no-store'});
+      if (!r.ok) return;
+      const {bot} = await r.json();
+      chip.className = 'botchip bot-' + bot.status;
+      chip.title = bot.action; label.textContent = bot.label;
+      if (action && bot.status === 'running') action.textContent = bot.action;
+    } catch (e) {}
+  }
+  setInterval(poll, 15000);
+})();
+</script>
+</body>
+</html>

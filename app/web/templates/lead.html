@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, event_row %}
+{% block title %}{{ l.display_name or l.full_name }} · Outreach{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    {% if c %}<a class="crumb" href="/campaigns/{{ c._id }}">{{ c.name }}</a>{% endif %}
+    <h1>{{ l.display_name or l.full_name or l.url_key }} {{ badge(l.status) }}</h1>
+    <p class="sub">{{ l.title }}{% if l.company %} at {{ l.company }}{% endif %}{% if l.location %}, {{ l.location }}{% endif %}</p>
+  </div>
+  <div class="head-actions">
+    <a class="button" href="{{ l.linkedin_url }}" target="_blank" rel="noopener">LinkedIn profile</a>
+    {% if l.thread_url %}<a class="button primary" href="{{ l.thread_url }}" target="_blank" rel="noopener">Open conversation</a>{% endif %}
+  </div>
+</div>
+
+{% if l.status == 'replied' %}
+<section class="panel reply-card">
+  <h2>Their reply</h2>
+  <q class="big-quote">{{ l.reply_snippet }}</q>
+  <p class="sub">Seen {{ l.replied_at|local }}. This is the inbox preview; open the conversation for the full message.</p>
+</section>
+{% endif %}
+
+<div class="grid-even">
+  <section class="panel">
+    <h2>Outreach</h2>
+    <dl class="facts">
+      <dt>Imported</dt><dd>{{ l.created_at|local }}</dd>
+      <dt>Invite sent</dt><dd>{{ l.invited_at|local or '—' }}</dd>
+      <dt>Accepted</dt><dd>{{ l.accepted_at|local or '—' }}{% if l.already_connected %} <span class="sub">(already connected)</span>{% endif %}</dd>
+      {% if l.status == 'accepted' and l.followup_due_at %}<dt>Follow-up due</dt><dd>{{ l.followup_due_at|local }} <span class="sub">({{ l.followup_due_at|ago }})</span></dd>{% endif %}
+      <dt>Follow-up sent</dt><dd>{{ l.messaged_at|local or '—' }}</dd>
+      <dt>Replied</dt><dd>{{ l.replied_at|local or '—' }}</dd>
+      {% if l.skip_reason %}<dt>Skipped because</dt><dd>{{ l.skip_reason }}</dd>{% endif %}
+      {% if l.email %}<dt>Email</dt><dd>{{ l.email }}</dd>{% endif %}
+    </dl>
+    {% if l.note_sent %}<h3>Note sent</h3><p class="msg">{{ l.note_sent }}</p>{% endif %}
+    {% if l.message_sent %}<h3>Follow-up sent</h3><p class="msg pre">{{ l.message_sent }}</p>{% endif %}
+    {% if l.last_error %}
+      <h3>Last error</h3><p class="err-text">{{ l.last_error }} <span class="sub">({{ l.attempts or 0 }} of 3 attempts)</span></p>
+      {% if l.screenshot %}<a href="/screenshots/{{ l.screenshot }}" target="_blank"><img class="shot" src="/screenshots/{{ l.screenshot }}" alt="Browser screenshot at the time of the error"></a>{% endif %}
+    {% endif %}
+    <div class="actions">
+      {% if l.status in ['failed', 'skipped', 'expired'] %}<form method="post" action="/leads/{{ l._id }}/action"><input type="hidden" name="action" value="requeue"><button>Put back in the queue</button></form>{% endif %}
+      {% if l.status in ['queued', 'invited', 'accepted'] %}<form method="post" action="/leads/{{ l._id }}/action"><input type="hidden" name="action" value="skip"><button class="ghost">Don't contact</button></form>{% endif %}
+      {% if l.status in ['invited', 'accepted', 'messaged'] %}<form method="post" action="/leads/{{ l._id }}/action"><input type="hidden" name="action" value="mark_replied"><button class="ghost">Mark as replied</button></form>{% endif %}
+    </div>
+  </section>
+  <section class="panel">
+    <h2>Timeline</h2>
+    {% if events %}<ul class="events">{% for e in events %}{{ event_row(e, show_name=False) }}{% endfor %}</ul>
+    {% else %}<p class="empty">Waiting in the queue. Nothing has been sent yet.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

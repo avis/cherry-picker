@@ -1,0 +1,49 @@
+{% macro badge(status) -%}
+<span class="badge st-{{ status }}">{{ STATUS_LABELS.get(status, status) }}</span>
+{%- endmacro %}
+
+{% set EVENT_LABELS = {
+  'invited': 'Invite sent', 'dry_run_invite': 'Dry-run invite', 'accepted': 'Accepted',
+  'messaged': 'Follow-up sent', 'dry_run_message': 'Dry-run message', 'replied': 'Replied',
+  'skipped': 'Skipped', 'expired': 'Expired', 'paused': 'Bot paused', 'resumed': 'Bot resumed',
+  'error': 'Error', 'lead_error': 'Error', 'invites_blocked': 'Invites on hold',
+  'not_connected': 'Not connected yet', 'campaign': 'Campaign', 'settings': 'Settings',
+  'dashboard': 'Dashboard', 'manual': 'Changed by hand', 'followup_skipped': 'No follow-up'} %}
+
+{% macro event_row(e, show_name=True) -%}
+<li class="ev ev-{{ e.kind }}">
+  <time datetime="{{ e.ts.isoformat() }}" title="{{ e.ts|local }}">{{ e.ts|ago }}</time>
+  <div>
+    <b>{{ EVENT_LABELS.get(e.kind, e.kind) }}</b>
+    {% if show_name and e.lead_id %}<a href="/leads/{{ e.lead_id }}">{{ e.lead_name or 'lead' }}</a>{% endif %}
+    {% if e.detail %}<p>{{ e.detail }}</p>{% endif %}
+    {% if e.screenshot %}<a class="small" href="/screenshots/{{ e.screenshot }}" target="_blank">Screenshot</a>{% endif %}
+  </div>
+</li>
+{%- endmacro %}
+
+{% macro lead_table(leads, names=None, show_campaign=False) -%}
+{% if leads %}
+<div class="table-wrap">
+<table class="leads">
+  <thead><tr>
+    <th>Person</th><th>Company</th>{% if show_campaign %}<th>Campaign</th>{% endif %}<th>Status</th><th>Last change</th>
+  </tr></thead>
+  <tbody>
+  {% for l in leads %}
+    <tr>
+      <td><a class="person" href="/leads/{{ l._id }}">{{ l.display_name or l.full_name or l.url_key }}</a>
+        <span class="sub">{{ l.title }}</span></td>
+      <td>{{ l.company }}</td>
+      {% if show_campaign %}<td class="sub">{{ names.get(l.campaign_id, '') if names else '' }}</td>{% endif %}
+      <td>{{ badge(l.status) }}{% if l.status == 'replied' and l.reply_snippet %}<span class="snip">“{{ l.reply_snippet|truncate(70) }}”</span>{% elif l.skip_reason %}<span class="sub">{{ l.skip_reason }}</span>{% elif l.last_error and l.status != 'replied' %}<span class="sub err-text">{{ l.last_error|truncate(60) }}</span>{% endif %}</td>
+      <td class="sub nowrap" title="{{ l.updated_at|local }}">{{ l.updated_at|ago }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="empty">No leads match this view.</p>
+{% endif %}
+{%- endmacro %}
