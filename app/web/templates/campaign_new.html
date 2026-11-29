@@ -2,25 +2,39 @@
 {% block title %}New campaign · Outreach{% endblock %}
 {% block content %}
 <div class="page-head"><h1>New campaign</h1></div>
-<p class="lede">In Juicebox, open your search, select the profiles and export them as CSV. Upload that file here. Anyone already in another campaign is skipped, so nobody gets contacted twice.</p>
+<p class="lede">Point the campaign at a Juicebox search, describe the role, and write the two messages. Anyone already in another campaign is skipped, so nobody gets contacted twice.</p>
 {% if error %}<div class="banner warn">{{ error }}</div>{% endif %}
 
 <form class="panel form" method="post" action="/campaigns" enctype="multipart/form-data">
-  <label class="field">
-    <span>Campaign name</span>
-    <input name="name" required placeholder="Customer onboarding specialist, Austin" value="{{ form.name or '' }}">
-  </label>
+  <h2>Role</h2>
+  <div class="two">
+    <label class="field"><span>Campaign name</span>
+      <input name="name" required placeholder="Senior backend engineer, Bay Area" value="{{ form.name or '' }}"></label>
+    <label class="field"><span>Hiring company <small><code>{hiring_company}</code></small></span>
+      <input name="hiring_company" id="f-hiring_company" placeholder="Nouvaza" value="{{ form.hiring_company or '' }}"></label>
+    <label class="field"><span>Role <small><code>{role}</code></small></span>
+      <input name="role" id="f-role" placeholder="a Senior Backend Engineer" value="{{ form.role or '' }}"></label>
+    <label class="field"><span>Job link <small><code>{job_url}</code>, optional</small></span>
+      <input name="job_url" id="f-job_url" type="url" placeholder="https://…" value="{{ form.job_url or '' }}"></label>
+  </div>
+  <label class="field"><span>Pitch <small><code>{pitch}</code>: one or two sentences on why the role is interesting</small></span>
+    <textarea name="pitch" id="f-pitch" rows="2" placeholder="We're building AI for dental clinics: Series A, small senior team, remote-friendly.">{{ form.pitch or '' }}</textarea></label>
 
-  <label class="field">
-    <span>Juicebox CSV export</span>
-    <input type="file" name="file" accept=".csv,text/csv" required>
-    <small>Needs a LinkedIn profile column (linkedin.com/in/…). Name, title, company and location are picked up when present.</small>
-  </label>
+  <h2>People</h2>
+  <label class="field"><span>Juicebox link</span>
+    <input name="juicebox_url" type="url" placeholder="https://app.juicebox.ai/project/…" value="{{ form.juicebox_url or '' }}">
+    <small>Copy it from the address bar in Juicebox: a <b>search</b> (…/search?search_id=…, every result), the <b>shortlist</b> (…/shortlist), or the <b>Agent</b> page (…/eren, its approved profiles). Share links (…/search/…) work too but only show the first 30 people. The bot reads names and LinkedIn links with your Juicebox login; no export credits.</small></label>
+  <label class="field"><span>…or a Juicebox CSV export</span>
+    <input type="file" name="file" accept=".csv,text/csv">
+    <small>Needs a LinkedIn profile column (linkedin.com/in/…).</small></label>
 
+  {% if settings.test_mode %}<p class="test-panel dry-panel sub"><b>Test mode is on</b> (<a href="/settings">Settings</a>): the people are added and counted, but only the test profile ({{ settings.test_profile_name }}) is contacted, standing in for the top 2 people one at a time.</p>{% endif %}
+
+  <h2>Messages</h2>
   <div class="two">
     <label class="field">
       <span>Connection note <small class="counter" id="note-count"></small></span>
-      <textarea name="note_template" id="note" rows="5" maxlength="600" placeholder="Hi {first_name}, I'm hiring for an onboarding role at our dental AI startup and your work at {company|your company} stood out. Would love to connect.">{{ form.note_template or '' }}</textarea>
+      <textarea name="note_template" id="note" rows="5" maxlength="600">{{ form.note_template or '' }}</textarea>
       <small>Sent with the invite. LinkedIn allows 300 characters; longer notes are trimmed at a word. Leave empty to invite without a note.</small>
     </label>
     <div class="preview" aria-live="polite"><span class="sub">Preview for a sample lead</span><p id="note-prev"></p></div>
@@ -29,27 +43,33 @@
   <div class="two">
     <label class="field">
       <span>Follow-up message after they accept</span>
-      <textarea name="message_template" id="msg" rows="7" placeholder="Thanks for connecting, {first_name}!&#10;&#10;We're building …">{{ form.message_template or '' }}</textarea>
+      <textarea name="message_template" id="msg" rows="8">{{ form.message_template or '' }}</textarea>
       <small>Sent as a normal LinkedIn message a few hours after they accept, inside working hours. Line breaks are kept.</small>
     </label>
-    <div class="preview" aria-live="polite"><span class="sub">Preview for a sample lead</span><p id="msg-prev"></p></div>
+    <div class="preview" aria-live="polite"><span class="sub">Preview for a sample lead</span><p id="msg-prev" class="pre"></p></div>
   </div>
 
-  <p class="help">Placeholders: <code>{first_name}</code> <code>{last_name}</code> <code>{full_name}</code> <code>{title}</code> <code>{company}</code> <code>{location}</code>. Add a fallback for empty fields with a bar: <code>{company|your team}</code>.</p>
-  <div class="actions"><button class="primary">Create campaign and import</button><a class="button ghost" href="/campaigns">Cancel</a></div>
+  <p class="help">About the person: <code>{first_name}</code> <code>{last_name}</code> <code>{full_name}</code> <code>{title}</code> <code>{company}</code> (their current company) <code>{location}</code>.
+    About the role: <code>{hiring_company}</code> <code>{role}</code> <code>{job_url}</code> <code>{pitch}</code>.
+    Add a fallback for empty fields with a bar: <code>{company|your team}</code>.</p>
+  <div class="actions"><button class="primary">Create campaign</button><a class="button ghost" href="/campaigns">Cancel</a></div>
 </form>
 
 <script>
 (function () {
-  const sample = {first_name: 'Maya', last_name: 'Chen', full_name: 'Maya Chen', title: 'Implementation Lead', company: 'Brightsmile Dental', location: 'Austin, TX'};
-  const render = t => (t || '').replace(/\{(\w+)(?:\|([^{}]*))?\}/g, (m, f, fb) => (sample[f] || fb || '').trim()).replace(/[ \t]+/g, ' ').trim();
+  const lead = {first_name: 'Maya', last_name: 'Chen', full_name: 'Maya Chen', title: 'Implementation Lead', company: 'Brightsmile Dental', location: 'Austin, TX'};
+  const camp = () => Object.fromEntries(['hiring_company', 'role', 'job_url', 'pitch'].map(k => [k, document.getElementById('f-' + k).value]));
+  const render = t => { const c = camp(); return (t || '').replace(/\{(\w+)(?:\|([^{}]*))?\}/g, (m, f, fb) => ((lead[f] ?? c[f]) || fb || '').trim())
+      .replace(/[ \t]+/g, ' ').replace(/ +([,.!?])/g, '$1').replace(/\n{3,}/g, '\n\n').trim(); };
   function wire(inputId, prevId, counterId) {
     const el = document.getElementById(inputId), prev = document.getElementById(prevId), cnt = counterId && document.getElementById(counterId);
     const upd = () => {
       const out = render(el.value); prev.textContent = out || '—';
       if (cnt) { cnt.textContent = out.length + ' / {{ NOTE_LIMIT }}'; cnt.classList.toggle('over', out.length > {{ NOTE_LIMIT }}); }
     };
-    el.addEventListener('input', upd); upd();
+    el.addEventListener('input', upd);
+    document.querySelectorAll('[id^="f-"]').forEach(i => i.addEventListener('input', upd));
+    upd();
   }
   wire('note', 'note-prev', 'note-count'); wire('msg', 'msg-prev');
 })();

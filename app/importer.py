@@ -176,7 +176,16 @@ def parse_csv(data: bytes) -> tuple[dict, list[dict], dict]:
 
 
 def import_csv(db, campaign_id, data: bytes) -> dict:
+    """Parse a Juicebox/LinkedIn CSV into the campaign as queued leads (test mode keeps the worker
+    from contacting them; see store.contactable_filter)."""
     mapping, leads, problems = parse_csv(data)
+    return insert_leads(db, campaign_id, leads, problems, mapping, source="csv")
+
+
+def insert_leads(db, campaign_id, leads: list[dict], problems: dict | None = None,
+                 mapping: dict | None = None, source: str = "csv") -> dict:
+    """Insert parsed people as QUEUED leads. Anyone already in the system (any campaign) is skipped."""
+    problems = problems or {}
     keys = [l["url_key"] for l in leads]
     existing = {d["url_key"] for d in db.leads.find({"url_key": {"$in": keys}}, {"url_key": 1})}
     now = utcnow()
@@ -184,6 +193,7 @@ def import_csv(db, campaign_id, data: bytes) -> dict:
     for l in leads:
         if l["url_key"] in existing:
             continue
+        l = dict(l)
         l.update({
             "campaign_id": campaign_id, "status": S.QUEUED, "created_at": now, "updated_at": now,
             "attempts": 0,
@@ -196,11 +206,12 @@ def import_csv(db, campaign_id, data: bytes) -> dict:
         except BulkWriteError as e:  # race with another import; count what made it
             inserted = e.details.get("nInserted", 0)
     summary = {
+        "source": source,
         "rows": len(leads) + sum(problems.values()),
         "imported": inserted,
         "already_in_system": len(leads) - len(docs),
         **problems,
-        "mapping": {k: v for k, v in mapping.items() if v},
+        "mapping": {k: v for k, v in (mapping or {}).items() if v},
         "at": now,
     }
     db.campaigns.update_one({"_id": campaign_id}, {"$push": {"imports": summary}})

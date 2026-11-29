@@ -15,6 +15,50 @@
   </div>
 </div>
 
+{% if error %}<div class="banner warn">{{ error }}</div>{% endif %}
+
+{% if test_mode %}
+<section class="panel dry-panel test-banner">
+  <h2>Test mode <span class="tag-dry">only the test profile is contacted</span></h2>
+  <p class="sub">The test profile stands in for this campaign's top {{ TEST_SLOTS }} people, one after another, with its own details in the messages. Nobody real is contacted.</p>
+  <ol class="slots">
+  {% for p in slots %}{% set n = loop.index %}
+    <li><b>Slot {{ n }}</b> · stands in for <a href="{{ p.linkedin_url }}" target="_blank" rel="noopener">{{ p.full_name or p.url_key }}</a>:
+      {% if test_lead_here and test_lead.test_slot == n %}
+        <a href="/leads/{{ test_lead._id }}">{{ test_lead.full_name }}</a> is <b>{{ STATUS_LABELS[test_lead.status] }}</b>{% if test_lead.skip_reason %} ({{ test_lead.skip_reason }}){% endif %}
+      {% elif (c.test_slot or 0) > n %}done
+      {% else %}not started{% endif %}
+      {% if not (test_lead_here and test_lead.test_slot == n and test_lead.status == 'queued') %}
+      <form method="post" action="/campaigns/{{ c._id }}/test-slot/{{ n }}" class="inline" onsubmit="return confirm('Start slot {{ n }}? Do this only after the test account removed the connection with the recruiter and the recruiter deleted their conversation; the previous test run is cleared.')">
+        <button class="small">{{ 'Run again' if (c.test_slot or 0) >= n else 'Run slot ' ~ n }}</button></form>
+      {% endif %}
+    </li>
+  {% else %}
+    <li class="sub">No people yet{% if jb.url and jb.status in ('pending', 'fetching') %}: the Juicebox list is still being read{% endif %}. Slot 1 starts by itself once people are in.</li>
+  {% endfor %}
+  </ol>
+  {% if test_lead and not test_lead_here %}<p class="err-text">The test profile is busy with <a href="/campaigns/{{ test_lead.campaign_id }}">{{ test_lead_campaign.name if test_lead_campaign else 'another campaign' }}</a>. Start a slot here to move it.</p>{% endif %}
+  {% if not settings_test_url %}<p class="err-text">No test profile set in <a href="/settings">Settings</a>.</p>{% endif %}
+</section>
+{% endif %}
+
+{% if jb.url %}
+<section class="panel">
+  <h2>Juicebox {{ JB_LABELS.get(jb.kind, 'search')|lower if jb.kind else 'search' }}</h2>
+  <p><a class="url-wrap" href="{{ jb.url }}" target="_blank" rel="noopener">{{ jb.url[:90] }}{% if jb.url|length > 90 %}…{% endif %}</a></p>
+  <p class="sub">
+    {% if jb.status == 'pending' %}Waiting for the worker to read it.
+    {% elif jb.status == 'fetching' %}Reading result pages: {{ jb.fetched or 0 }}{% if jb.found %} of {{ jb.found }}{% endif %} so far.
+    {% elif jb.status == 'done' %}Done: {% if jb.found is not none %}{{ jb.found }} people in Juicebox, {% endif %}{{ jb.fetched }} read{% if jb.finished_at %}, {{ jb.finished_at|local }}{% endif %}.
+      {% if jb.capped %}<br><span class="err-text">A share link only shows the first 30 people. To read all of them, paste the search's own link from the address bar (…/project/…/search?search_id=…) in a new campaign.</span>{% endif %}
+    {% elif jb.status == 'error' %}<span class="err-text">{{ 'Needs you' if jb.needs_human else 'Failed' }}: {{ jb.error }}</span>
+    {% endif %}</p>
+  {% if jb.status in ('error', 'done') %}<form method="post" action="/campaigns/{{ c._id }}/juicebox/retry"><button>{{ 'Retry' if jb.status == 'error' else 'Read again' }}</button></form>{% endif %}
+</section>
+{% endif %}
+
+
+
 {% if last_import %}
 <div class="banner ok">
   Imported <b>{{ last_import.imported }}</b> of {{ last_import.rows }} rows.
@@ -32,12 +76,19 @@
   {% endfor %}
 </ol>
 
-<details class="panel" {% if not c.note_template and not c.message_template %}open{% endif %}>
-  <summary><h2>Messages</h2><span class="sub">Edits apply to everyone not yet contacted.</span></summary>
+<details class="panel" {% if (not c.note_template and not c.message_template) or empty_fields %}open{% endif %}>
+  <summary><h2>Role and messages</h2><span class="sub">Edits apply to everyone not yet contacted.</span></summary>
   {% if unknown %}<div class="banner warn">Unknown placeholder{{ 's' if unknown|length > 1 }}: {% for u in unknown %}<code>{{ '{' ~ u ~ '}' }}</code> {% endfor %}. These render as blank.</div>{% endif %}
   {% if too_long %}<div class="banner warn">{{ too_long }} queued lead{{ 's' if too_long > 1 }} get a note over {{ NOTE_LIMIT }} characters, so it will be trimmed at a word.</div>{% endif %}
   <form class="form" method="post" action="/campaigns/{{ c._id }}">
-    <label class="field"><span>Campaign name</span><input name="name" value="{{ c.name }}" required></label>
+    {% if empty_fields %}<div class="banner warn">Used in the messages but empty: {% for f in empty_fields %}<code>{{ '{' ~ f ~ '}' }}</code> {% endfor %}. Fill them in below or the text will have gaps.</div>{% endif %}
+    <div class="two">
+      <label class="field"><span>Campaign name</span><input name="name" value="{{ c.name }}" required></label>
+      <label class="field"><span>Hiring company <small><code>{hiring_company}</code></small></span><input name="hiring_company" value="{{ c.hiring_company or '' }}"></label>
+      <label class="field"><span>Role <small><code>{role}</code></small></span><input name="role" value="{{ c.role or '' }}"></label>
+      <label class="field"><span>Job link <small><code>{job_url}</code></small></span><input name="job_url" type="url" value="{{ c.job_url or '' }}"></label>
+    </div>
+    <label class="field"><span>Pitch <small><code>{pitch}</code></small></span><textarea name="pitch" rows="2">{{ c.pitch or '' }}</textarea></label>
     <div class="two">
       <label class="field"><span>Connection note</span><textarea name="note_template" rows="5">{{ c.note_template }}</textarea></label>
       <div class="preview"><span class="sub">For {{ sample.full_name or 'the first lead' }}: {{ note_len }} characters</span><p>{{ note_preview or '—' }}</p></div>
@@ -46,7 +97,7 @@
       <label class="field"><span>Follow-up message</span><textarea name="message_template" rows="7">{{ c.message_template }}</textarea></label>
       <div class="preview"><span class="sub">For {{ sample.full_name or 'the first lead' }}</span><p class="pre">{{ message_preview or '—' }}</p></div>
     </div>
-    <div class="actions"><button class="primary">Save messages</button></div>
+    <div class="actions"><button class="primary">Save</button></div>
   </form>
 </details>
 

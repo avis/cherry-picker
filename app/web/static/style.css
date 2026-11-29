@@ -257,3 +257,19 @@ details[open].panel > summary { margin-bottom: 14px; }
   h1 { font-size: 22px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- test mode */
+.test-panel { margin: 18px 0; padding: 14px 16px; border-radius: var(--radius-m); background: var(--bg); }
+.test-banner h2 { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.inline-confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.inline-confirm input { width: 5.5em; }
+ul.plain { list-style: none; padding: 0; margin: 8px 0 0; }
+ul.plain li { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.tag-test { background: var(--steel-soft); color: var(--steel); padding: 1px 7px; border-radius: 999px; font-size: 12px; }
+.url-wrap { overflow-wrap: anywhere; }
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.tag-live { background: var(--moss-soft); color: var(--moss); padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+ol.slots { margin: 10px 0 0; padding-left: 18px; }
+ol.slots li { padding: 6px 0; }
+form.inline { display: inline; margin-left: 8px; }
+.live-confirm { margin-top: 12px; max-width: 360px; }

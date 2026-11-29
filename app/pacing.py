@@ -54,9 +54,9 @@ def usage(db, now_utc: datetime, s: dict) -> dict:
     day_start = local_day_start_utc(now_utc, s["timezone"])
     week_start = now_utc - timedelta(days=7)
     return {
-        "invites_today": count_since(db, "invited_at", day_start) + count_since(db, "dry_run_invite_at", day_start),
+        "invites_today": count_since(db, "invited_at", day_start),
         "invites_week": count_since(db, "invited_at", week_start),
-        "messages_today": count_since(db, "messaged_at", day_start) + count_since(db, "dry_run_message_at", day_start),
+        "messages_today": count_since(db, "messaged_at", day_start),
     }
 
 

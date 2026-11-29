@@ -3,13 +3,16 @@
 {% block content %}
 <div class="page-head"><h1>Settings</h1></div>
 {% if saved %}<div class="banner ok">Settings saved. The bot picks them up on its next step.</div>{% endif %}
+{% if error %}<div class="banner warn">{{ error }}</div>{% endif %}
 <form class="form settings" method="post" action="/settings">
 
-  <section class="panel {{ 'dry-panel' if settings.dry_run else 'live-panel' }}">
+  <section class="panel {{ 'dry-panel' if settings.test_mode else 'live-panel' }}">
     <label class="toggle">
-      <input type="checkbox" name="dry_run" {% if settings.dry_run %}checked{% endif %}>
-      <span><b>Dry run</b><br><span class="sub">The bot opens each profile, finds the Connect button and types the follow-up, but never clicks Connect or Send. Turn it off to start sending. Watch the first few live invites in the live browser.</span></span>
+      <input type="checkbox" name="test_mode" {% if settings.test_mode %}checked{% endif %}>
+      <span><b>Test mode</b><br><span class="sub">On: each campaign reads its full list, but every invite and message goes to the test profile below ({{ settings.test_profile_name }}), standing in for the campaign's top 2 people one after another, with the test profile's own details. Nobody real is contacted.<br>
+        Off = <b>live</b>: the {{ live_reach }} queued people in active campaigns start getting invites at the pace below.</span></span>
     </label>
+    {% if settings.test_mode %}<label class="field live-confirm"><span>To go live, untick Test mode and type <b>LIVE</b></span><input name="live_confirm" autocomplete="off" size="6" placeholder="LIVE"></label>{% endif %}
   </section>
 
   <section class="panel">
@@ -56,6 +59,21 @@
     <div class="fields3">
       <label class="field"><span>Minimum acceptance rate (%)</span><input type="number" min="0" max="100" name="min_acceptance_rate" value="{{ (settings.min_acceptance_rate * 100)|round|int }}"></label>
       <label class="field"><span>Only after this many invites</span><input type="number" min="5" name="acceptance_rate_min_sample" value="{{ settings.acceptance_rate_min_sample }}"></label>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Free Open Profile messages</h2>
+    <label class="toggle"><input type="checkbox" name="open_profile_messages" {% if settings.open_profile_messages %}checked{% endif %}>
+      <span>Message people with a free Open Profile instead of inviting them<br><span class="sub">The follow-up message goes out right away, with "{role} at {hiring_company}" as the subject. The bot only sends when LinkedIn's compose window says the message is free; if it mentions InMail credits, nothing is typed and a normal invite goes out instead. <b>Not yet verified on a real Open Profile member</b>, so leave this off until it has been.</span></span></label>
+  </section>
+
+  <section class="panel">
+    <h2>Test profile</h2>
+    <p class="sub">Campaigns in test mode contact only this LinkedIn profile, with its own details in the messages. Use your own test account and disconnect it from the recruiter between test rounds.</p>
+    <div class="two">
+      <label class="field"><span>LinkedIn profile URL</span><input name="test_profile_url" type="url" value="{{ settings.test_profile_url }}" placeholder="https://www.linkedin.com/in/…"></label>
+      <label class="field"><span>Name as shown on LinkedIn</span><input name="test_profile_name" value="{{ settings.test_profile_name }}"><small>Used for <code>{first_name}</code> and to match replies.</small></label>
     </div>
   </section>
 

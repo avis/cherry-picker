@@ -26,7 +26,10 @@ class S:
 
 
 DEFAULT_SETTINGS: dict[str, Any] = {
-    "dry_run": True,                 # never clicks Connect/Send while on
+    # Test mode (default): the real list is read and counted, but every invite and message goes to
+    # the test profile below, standing in for the campaign's top people one slot at a time.
+    # Off = live: the real people are contacted. Turning it off needs a typed confirmation.
+    "test_mode": True,
     "daily_invite_cap": 15,
     "weekly_invite_cap": 80,         # rolling 7 days
     "daily_message_cap": 25,
@@ -45,6 +48,13 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "acceptance_rate_min_sample": 40,  # ...once this many invites are >7 days old
     "notify_emails": "",
     "notify_on_accept": False,
+    # Test mode: a test-mode campaign only ever contacts this profile (your own test account)
+    "test_profile_url": "https://www.linkedin.com/in/saranga/",
+    "test_profile_name": "Avi Saranga",
+    "juicebox_max_people": 2000,     # stop reading a Juicebox search after this many people
+    # Message people with a free Open Profile instead of inviting them (never spends InMail credits).
+    # Off until verified on a real Open Profile member: the compose markup is not verified live yet.
+    "open_profile_messages": False,
 }
 
 INT_SETTINGS = [k for k, v in DEFAULT_SETTINGS.items() if isinstance(v, int) and not isinstance(v, bool)]
@@ -88,9 +98,14 @@ def pause_bot(db, reason: str, kind: str = "manual") -> None:
     update_state(db, paused=True, pause_reason=reason, pause_kind=kind, paused_at=utcnow())
 
 
+def request_wake(db) -> None:
+    """Ask the worker to stop idling and look again now (settings saved, campaign changed, …)."""
+    update_state(db, wake_requested_at=utcnow())
+
+
 def resume_bot(db) -> None:
     update_state(db, paused=False, pause_reason=None, pause_kind=None, consecutive_errors=0,
-                 resumed_at=utcnow())
+                 last_health_check=None, resumed_at=utcnow())
 
 
 # ---------------------------------------------------------------- events
@@ -114,19 +129,109 @@ def set_lead(db, lead: dict, **fields) -> dict:
 
 # ---------------------------------------------------------------- campaigns
 
-def create_campaign(db, name: str, note_template: str, message_template: str) -> ObjectId:
-    res = db.campaigns.insert_one({
+CAMPAIGN_DETAILS = ("hiring_company", "role", "job_url", "pitch")
+TEST_SLOTS = 2  # test mode stands the test profile in for the campaign's top N people, one after another
+
+
+def create_campaign(db, name: str, note_template: str, message_template: str, **details) -> ObjectId:
+    """details: hiring_company, role, job_url, pitch (the {placeholders} of the same name)."""
+    doc = {
         "name": name.strip() or "Untitled campaign",
         "note_template": note_template.strip(),
         "message_template": message_template.strip(),
         "status": "active",
+        "test_slot": 0,
         "created_at": utcnow(),
-    })
-    return res.inserted_id
+    }
+    doc.update({k: (details.get(k) or "").strip() for k in CAMPAIGN_DETAILS})
+    return db.campaigns.insert_one(doc).inserted_id
 
 
 def active_campaign_ids(db) -> list:
     return [c["_id"] for c in db.campaigns.find({"status": "active"}, {"_id": 1})]
+
+
+def contactable_filter(db) -> dict:
+    """Leads the worker may contact. Test mode: ONLY the test lead. Live: only real leads.
+    Always limited to active campaigns."""
+    q = {"campaign_id": {"$in": active_campaign_ids(db)}}
+    if get_settings(db)["test_mode"]:
+        q["is_test"] = True
+    else:
+        q["is_test"] = {"$ne": True}
+    return q
+
+
+def test_profile_key(db) -> str:
+    from .importer import profile_key  # local import: importer imports this module
+    return profile_key(get_settings(db).get("test_profile_url") or "") or ""
+
+
+def test_slot_people(db, campaign_id, n: int = TEST_SLOTS) -> list:
+    """The campaign's top n real people (list order), whom the test profile stands in for."""
+    return list(db.leads.find({"campaign_id": campaign_id, "is_test": {"$ne": True}})
+                .sort([("created_at", 1), ("_id", 1)]).limit(n))
+
+
+def current_test_lead(db) -> Optional[dict]:
+    return db.leads.find_one({"is_test": True})
+
+
+def start_test_slot(db, campaign_id, slot: int) -> dict:
+    """Queue the test profile standing in for the campaign's slot-th person (messages use the test
+    profile's own details). The previous test lead and its events are removed, so start slot 2+ only
+    after the test account removed the connection and the recruiter deleted the conversation."""
+    from .importer import _split_name, canonical_profile_url, clean_name
+    s = get_settings(db)
+    key = test_profile_key(db)
+    if not key:
+        raise ValueError("Settings: the test profile URL must be a linkedin.com/in/... link")
+    people = test_slot_people(db, campaign_id)
+    if not 1 <= slot <= len(people):
+        raise ValueError(f"slot {slot}: the campaign has {len(people)} people to stand in for")
+    stand_in = people[slot - 1]
+    existing = db.leads.find_one({"url_key": key})
+    if existing and not existing.get("is_test"):
+        raise ValueError(f"{key} is a real lead in a campaign; choose a different test profile")
+    if existing:
+        db.leads.delete_one({"_id": existing["_id"]})
+        db.events.delete_many({"lead_id": existing["_id"]})
+    name = clean_name(s.get("test_profile_name") or "") or key
+    first, last = _split_name(name)
+    now = utcnow()
+    doc = {"url_key": key, "linkedin_url": canonical_profile_url(key), "full_name": name,
+           "first_name": first, "last_name": last, "title": "", "company": "", "location": "",
+           "is_test": True, "test_slot": slot, "stands_in_for": stand_in["_id"],
+           "stands_in_for_name": stand_in.get("full_name") or stand_in["url_key"],
+           "campaign_id": campaign_id, "status": S.QUEUED, "attempts": 0, "created_at": now, "updated_at": now}
+    doc["_id"] = db.leads.insert_one(doc).inserted_id
+    db.campaigns.update_one({"_id": campaign_id}, {"$set": {"test_slot": slot}})
+    log_event(db, "test_lead", f"test slot {slot}: {name} stands in for {doc['stands_in_for_name']}", doc)
+    return doc
+
+
+def maybe_start_first_test_slot(db) -> Optional[dict]:
+    """Test mode, nothing being tested yet: start slot 1 of the newest active campaign with people."""
+    if current_test_lead(db) or not test_profile_key(db):
+        return None
+    for c in db.campaigns.find({"status": "active", "$or": [{"test_slot": {"$exists": False}}, {"test_slot": 0}]},
+                               {"_id": 1}).sort("created_at", -1):
+        if test_slot_people(db, c["_id"], 1):
+            try:
+                return start_test_slot(db, c["_id"], 1)
+            except ValueError as e:
+                log_event(db, "test_lead", f"test slot not started: {e}")
+                return None
+    return None
+
+
+def set_test_mode(db, on: bool) -> None:
+    """Switch test mode. Going live skips a test lead that hasn't been contacted yet."""
+    update_settings(db, {"test_mode": bool(on)})
+    if not on:
+        db.leads.update_many({"is_test": True, "status": S.QUEUED},
+                             {"$set": {"status": S.SKIPPED, "skip_reason": "test mode turned off",
+                                       "updated_at": utcnow()}})
 
 
 # ---------------------------------------------------------------- stats

@@ -22,7 +22,7 @@
   </nav>
   <a class="botchip bot-{{ bot.status }}" id="botchip" href="/" title="{{ bot.action }}">
     <span class="dot" aria-hidden="true"></span><span id="botlabel">{{ bot.label }}</span>
-    {% if bot.dry_run %}<span class="tag-dry">Dry run</span>{% endif %}
+    {% if bot.test_mode %}<span class="tag-dry">Test mode</span>{% else %}<span class="tag-live">Live</span>{% endif %}
   </a>
 </header>
 {% if auth_open %}<div class="wrap"><div class="banner warn">The dashboard has no password. Set <code>ADMIN_PASSWORD</code> in <code>.env</code> before anyone else can reach it.</div></div>{% endif %}

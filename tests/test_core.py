@@ -79,3 +79,28 @@ def test_work_hours_and_caps(db, clock):
     assert invite_block_reason(db, clock(), s, {}) is None
     s["daily_invite_cap"] = 0
     assert invite_block_reason(db, clock(), s, {}) == "daily invite cap reached"
+
+
+def test_campaign_placeholders():
+    from app.templating import empty_campaign_placeholders
+    camp = {"hiring_company": "Nouvaza", "role": "a Backend Engineer", "pitch": ""}
+    t = "Hi {first_name}, {hiring_company} is hiring {role}. {pitch}\n\n\n\nChat?"
+    assert render(t, {"first_name": "Avi"}, camp) == "Hi Avi, Nouvaza is hiring a Backend Engineer.\n\nChat?"
+    assert empty_campaign_placeholders(t, camp) == ["pitch"]
+    assert empty_campaign_placeholders("{pitch|we're growing}", camp) == []
+    assert unknown_placeholders("{role} {hiring_company} {job_url} {pitch} {nope}") == ["nope"]
+
+
+def test_insert_dedupes_across_campaigns_and_contactable_filter(db):
+    from app.importer import insert_leads
+    from app.store import contactable_filter, start_test_slot, update_settings
+    c1 = create_campaign(db, "One", "", "")
+    insert_leads(db, c1, [{"url_key": "ana", "linkedin_url": "u", "full_name": "Ana"}])
+    c2 = create_campaign(db, "Two", "", "")
+    out = insert_leads(db, c2, [{"url_key": "ana", "full_name": "Ana"}, {"url_key": "bo", "full_name": "Bo"}])
+    assert out["imported"] == 1 and out["already_in_system"] == 1
+    start_test_slot(db, c2, 1)
+    update_settings(db, {"test_mode": True})
+    assert [l["url_key"] for l in db.leads.find(contactable_filter(db))] == ["saranga"]
+    update_settings(db, {"test_mode": False})
+    assert sorted(l["url_key"] for l in db.leads.find(contactable_filter(db))) == ["ana", "bo"]

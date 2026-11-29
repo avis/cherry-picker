@@ -28,8 +28,8 @@
   </div>
 </section>
 
-{% if bot.dry_run %}
-<div class="banner dry">Dry run is on. The bot opens profiles and types messages but never clicks Connect or Send. Turn it off in <a href="/settings">Settings</a> once a few dry runs look right.</div>
+{% if bot.test_mode %}
+<div class="banner dry"><b>Test mode is on.</b> Campaigns read their full Juicebox list, but every invite and message goes to the test profile ({{ settings.test_profile_name }}), standing in for each campaign's top {{ 2 }} people one at a time. No real person is contacted. Go live in <a href="/settings">Settings</a>.</div>
 {% endif %}
 
 <div class="grid-main">

@@ -61,7 +61,7 @@ def seed(db, now=None):
             if doc.get(field):
                 db.events.insert_one({"ts": doc[field], "kind": kind, "lead_id": lid, "campaign_id": doc["campaign_id"],
                                       "lead_name": name, "detail": doc.get("reply_snippet", "") if kind == "replied" else ""})
-    update_settings(db, {"dry_run": False, "notify_emails": "avi@example.com"})
+    update_settings(db, {"test_mode": False, "notify_emails": "avi@example.com"})
     update_state(db, heartbeat_at=now - timedelta(seconds=20), paused=False, current_action="Waiting: next invite after 1:42 PM (spacing them out)",
                  last_reply_check=now - timedelta(minutes=12), last_accept_check=now - timedelta(minutes=47))
     log_event(db, "campaign", "created 'Customer onboarding specialist' with 10 leads")

@@ -41,3 +41,8 @@ class Config:
     LINKEDIN_BASE_URL = os.getenv("LINKEDIN_BASE_URL", "https://www.linkedin.com").rstrip("/")
     HEADLESS = _bool("HEADLESS", False)  # worker runs headed inside Xvfb so you can watch it
     CHROME_EXECUTABLE = os.getenv("CHROME_EXECUTABLE", "")  # blank = Playwright's Chromium
+
+    # Juicebox (people search): the worker opens a campaign's search link and reads the results
+    JUICEBOX_EMAIL = os.getenv("JUICEBOX_EMAIL", "")
+    JUICEBOX_PASSWORD = os.getenv("JUICEBOX_PASSWORD", "")
+    JUICEBOX_PROFILE_DIR = os.getenv("JUICEBOX_PROFILE_DIR", os.path.join(DATA_DIR, "juicebox-profile"))
